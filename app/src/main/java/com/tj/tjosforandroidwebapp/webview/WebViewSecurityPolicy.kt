@@ -1,14 +1,18 @@
 package com.tj.tjosforandroidwebapp.webview
 
 object WebViewSecurityPolicy {
-    // Default trusted origins/hosts for TJ OS
-    val DEFAULT_ALLOWED_HOSTS = setOf(
+    // Exact trusted hostnames allowed for TJ OS
+    val ALLOWED_HOSTS = setOf(
         "192.168.31.210",
         "tjos.local",
         "tjos.home",
-        "100.64.0.1"
+        "tj-linux",
+        "tj-linux.ts.net"
     )
 
     val ALLOWED_SCHEMES = setOf("http", "https")
-    val SAFE_CUSTOM_SCHEMES = setOf("tel", "mailto", "intent")
+
+    // Explicitly allowed safe custom URI schemes.
+    // NOTE: 'intent:' is intentionally excluded to prevent Intent Redirection vulnerabilities.
+    val SAFE_CUSTOM_SCHEMES = setOf("tel", "mailto")
 }

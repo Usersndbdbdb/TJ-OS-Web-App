@@ -1,20 +1,23 @@
-# TJ OS Network Configuration & Topology Guide
+# TJ OS Network Architecture & Infrastructure Configuration
 
-## Overview
+## Server Infrastructure Details
 
-The TJ OS Android application supports two secure network topologies:
-
-1. **Local Home Network (LAN):** Connects to the local home server via HTTPS when on the home Wi-Fi.
-2. **Remote Tailscale Network:** Connects via Tailscale domain (`*.ts.net`) when away from home.
+- **Server Hostname:** `Tj-linux`
+- **Local LAN IP:** `192.168.31.210`
+- **Tailscale HTTPS Domain:** `tj-linux.ts.net`
+- **Tailscale HTTPS Port:** `443`
+- **Jellyfin Local Port:** `8096` (Local LAN Only)
+- **Caddy Reverse Proxy:** Handles TJ OS frontend and `/api/*` backend routes.
 
 ---
 
-## Configured Endpoints
+## Connectivity Rules & Service Separation
 
-| Topology | Target Endpoint | Transport Security |
-|---|---|---|
-| **Local Home LAN** | `https://192.168.31.210:8080/` | TLS / HTTPS |
-| **Tailscale Network** | `https://tjos.ts.net/` | Tailscale HTTPS |
+| Service | Supported Networks | Endpoint URL | TLS Required |
+|---|---|---|---|
+| **TJ OS Local LAN** | Home Wi-Fi (`192.168.31.210`) | `https://192.168.31.210/` / `https://tjos.local/` | **YES** |
+| **TJ OS Remote Access** | Tailscale Network | `https://tj-linux.ts.net/` | **YES** |
+| **Jellyfin Local Media** | Home Wi-Fi ONLY | `http://192.168.31.210:8096/` | Local LAN |
 
 ---
 
@@ -26,26 +29,26 @@ The TJ OS Android application supports two secure network topologies:
        ▼
 [ NetworkMonitor: Active Connection Check ]
        │
-       ├──► (Offline) ──► Show Connection Error UI with Retry Button
+       ├──► (Offline) ──► Show Connection Error UI
        │
        └──► (Online)
                │
                ▼
    [ ConnectionHealthChecker ]
-   ├── Try Local LAN Endpoint (Timeout: 3000ms)
-   │     ├── Reachable ──► Load Local LAN Endpoint
-   │     └── Failed
+   ├── 1. Try Local LAN HTTPS (https://192.168.31.210/ or https://tjos.local/)
+   │        ├── Reachable ──► Load Local LAN Endpoint (Jellyfin Enabled)
+   │        ├── SSL Protocol Mismatch (Port 8080 HTTP-only) ──► Prompt HTTPS Infrastructure Required
+   │        └── Unreachable
    │
-   └── Try Tailscale Endpoint (Timeout: 3000ms)
-         ├── Reachable ──► Load Tailscale Endpoint
-         └── Failed ──► Default to Last Known Active Endpoint
+   └── 2. Try Tailscale HTTPS (https://tj-linux.ts.net/)
+            ├── Reachable ──► Load Tailscale Endpoint (Jellyfin Disabled/Remote)
+            └── Unreachable ──► Show Connection Failed UI
 ```
 
 ---
 
-## Infrastructure Requirements (Server Side)
+## Recommended Infrastructure Action (Server Side)
 
-1. **Reverse Proxy (Caddy / Nginx):**
-   - Must expose valid TLS certificates (e.g. Let's Encrypt or Tailscale HTTPS certificate).
-2. **Tailscale Serve:**
-   - Use `tailscale serve https:443 / http://localhost:8080` on the Ubuntu home server for secure remote access without exposing public router ports.
+If port 8080 on the server (`Tj-linux`) currently listens over plaintext HTTP:
+- Configure Caddy on `Tj-linux` to proxy HTTPS requests on port 443 or port 8080 using local TLS certificates or Tailscale Serve (`tailscale serve https:443 / http://localhost:8080`).
+- This completes full end-to-end HTTPS security on both LAN and remote Tailscale connections.

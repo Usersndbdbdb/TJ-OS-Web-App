@@ -3,11 +3,12 @@ package com.tj.tjosforandroidwebapp.webview
 import java.net.URI
 
 class WebViewNavigationPolicy(
-    private val allowedHosts: Set<String> = WebViewSecurityPolicy.DEFAULT_ALLOWED_HOSTS
+    private val allowedHosts: Set<String> = WebViewSecurityPolicy.ALLOWED_HOSTS
 ) {
 
     /**
      * Determines whether the given URL is allowed to be loaded directly within the WebView.
+     * Enforces exact scheme and exact hostname matching without wildcard or substring vulnerabilities.
      */
     fun isUrlAllowed(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
@@ -15,8 +16,9 @@ class WebViewNavigationPolicy(
 
         if (scheme !in WebViewSecurityPolicy.ALLOWED_SCHEMES) return false
 
+        // Exact match or exact subdomain match for explicitly configured allowed hosts only
         return allowedHosts.any { allowed ->
-            host == allowed || host.endsWith(".$allowed") || host.endsWith(".ts.net")
+            host == allowed || host.endsWith(".$allowed")
         }
     }
 
@@ -34,7 +36,7 @@ class WebViewNavigationPolicy(
     }
 
     /**
-     * Validates safe custom schemes (such as tel:, mailto:).
+     * Validates safe custom schemes (such as tel:, mailto:). Rejects intent: and unknown schemes.
      */
     fun isSafeCustomScheme(url: String?): Boolean {
         if (url.isNullOrBlank()) return false

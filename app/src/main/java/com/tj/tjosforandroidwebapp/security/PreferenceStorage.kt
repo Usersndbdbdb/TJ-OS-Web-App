@@ -3,9 +3,14 @@ package com.tj.tjosforandroidwebapp.security
 import android.content.Context
 import android.content.SharedPreferences
 
-class SecureStorage(context: Context) {
+/**
+ * Manages non-sensitive application preferences using standard Android SharedPreferences.
+ * Note: Session cookies are managed separately by Android's CookieManager.
+ */
+class PreferenceStorage(context: Context) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun putString(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
@@ -32,6 +37,6 @@ class SecureStorage(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "tjos_secure_prefs"
+        private const val PREFS_NAME = "tjos_app_prefs"
     }
 }

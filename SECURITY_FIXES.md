@@ -1,39 +1,33 @@
 # TJ OS Security Fixes Documentation
 
-## Overview of Implemented Security Enhancements
+## Overview of Corrected Vulnerabilities & Security Hardening
 
-### 1. Android Manifest & Network Security Config
-- **Files Modified:** `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/network_security_config.xml`
+### 1. SSL Protocol Error Diagnosis & Secure Connection Fallback
+- **Files Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/network/ConnectionHealthChecker.kt`, `ConnectionManager.kt`
 - **Fix Details:**
-  - Disabled cleartext HTTP traffic across the application (`android:usesCleartextTraffic="false"`).
-  - Enforced system certificate trust anchors without cleartext overrides in `network_security_config.xml`.
-  - Disabled application backups (`android:allowBackup="false"`).
+  - `ConnectionHealthChecker` catches `SSLHandshakeException` and `SSLException` during health checks, returning a structured `HealthCheckResult.SslProtocolError`.
+  - Distinguishes plaintext HTTP sockets on port 8080 from verified HTTPS endpoints.
+  - If local port 8080 operates on HTTP only, `ConnectionManager` displays a clear prompt explaining that Caddy HTTPS reverse proxy configuration is required on port 8080/443 for production secure LAN connections.
 
-### 2. WebView Engine Security Configuration
-- **File Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/webview/SecureWebViewConfig.kt`
+### 2. Tailscale Hostname Allowlisting & Scheme Security
+- **Files Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/webview/WebViewSecurityPolicy.kt`, `WebViewNavigationPolicy.kt`
 - **Fix Details:**
-  - `allowFileAccess = false`: Prevents access to local storage files via `file://`.
-  - `allowFileAccessFromFileURLs = false` & `allowUniversalAccessFromFileURLs = false`.
-  - `mixedContentMode = MIXED_CONTENT_NEVER_ALLOW`: Rejects HTTP subresources on HTTPS pages.
-  - `safeBrowsingEnabled = true`: Enables Google Safe Browsing checks on API 26+.
-  - `setAcceptThirdPartyCookies(webView, false)`: Disables third-party tracking cookies.
-  - `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)`: Restricts Web Inspector access strictly to debug builds.
+  - Removed broad `.ts.net` wildcard host matching.
+  - Restricted allowed hostnames explicitly to `192.168.31.210`, `tjos.home`, `tjos.local`, `tj-linux`, and `tj-linux.ts.net`.
+  - Removed `intent:` from `SAFE_CUSTOM_SCHEMES` to eliminate Intent Redirection / Application Hijacking risks. Only `tel:` and `mailto:` remain allowed.
 
-### 3. Navigation Origin Policy & External Dispatches
-- **File Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/webview/WebViewNavigationPolicy.kt`
+### 3. Jellyfin Local-Only Isolation
+- **File Created:** `app/src/main/java/com/tj/tjosforandroidwebapp/network/JellyfinManager.kt`
 - **Fix Details:**
-  - Centralized host validation matching exact domain names and allowed subdomains (`.ts.net`, local LAN origins).
-  - External links are intercepted and opened in system default browser via `Intent.ACTION_VIEW`.
-  - Rejects untrusted custom URI schemes.
+  - Jellyfin (`http://192.168.31.210:8096/`) is strictly restricted to home LAN connections.
+  - When outside the home network (remote/Tailscale), `JellyfinManager` immediately returns `JellyfinState.UnavailableRemote` without sending inaccessible remote requests or hanging TJ OS startup.
 
-### 4. Strict SSL Error Handling
-- **File Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/webview/SecureWebViewClient.kt`
+### 4. WebView Renderer Crash Recovery
+- **File Modified:** `app/src/main/java/com/tj/tjosforandroidwebapp/MainActivity.kt`
 - **Fix Details:**
-  - Overrode `onReceivedSslError`: Calls `handler?.cancel()` immediately for any certificate validation failure.
-  - Prevents SSL bypass, self-signed certificate acceptance without explicit trust, or HTTPS downgrade attacks.
+  - When `onRenderProcessGone` is triggered, `recreateWebViewInstance()` removes the dead `WebView` object from the layout container, calls `destroy()`, instantiates a fresh new `WebView`, re-applies secure settings, and reloads the current active URL.
 
-### 5. Code Shrinking & Obfuscation
-- **Files Modified:** `app/build.gradle.kts`, `app/proguard-rules.pro`
+### 5. Preference Storage Honesty
+- **File Renamed:** `app/src/main/java/com/tj/tjosforandroidwebapp/security/PreferenceStorage.kt`
 - **Fix Details:**
-  - Enabled R8 minify and resource shrinking for release builds (`isMinifyEnabled = true`, `isShrinkResources = true`).
-  - Added targeted ProGuard keep rules for WebView JS interfaces and AndroidX components.
+  - Renamed from `SecureStorage` to `PreferenceStorage` to accurately describe standard Android `SharedPreferences` usage for non-sensitive configuration, avoiding misleading security claims. Session cookies remain isolated in Android `CookieManager`.

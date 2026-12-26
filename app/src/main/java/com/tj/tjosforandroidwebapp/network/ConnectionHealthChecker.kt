@@ -2,25 +2,43 @@ package com.tj.tjosforandroidwebapp.network
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
+
+sealed class HealthCheckResult {
+    data class Healthy(val responseCode: Int) : HealthCheckResult()
+    data class SslProtocolError(val message: String) : HealthCheckResult()
+    data class Unreachable(val message: String) : HealthCheckResult()
+}
 
 class ConnectionHealthChecker(
     private val timeoutMs: Int = 3000
 ) {
-    suspend fun checkHealth(endpointUrl: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun checkHealth(endpointUrl: String): HealthCheckResult = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
         return@withContext try {
             val url = URL(endpointUrl)
-            val connection = url.openConnection() as HttpURLConnection
+            connection = url.openConnection() as HttpURLConnection
             connection.connectTimeout = timeoutMs
             connection.readTimeout = timeoutMs
             connection.requestMethod = "HEAD"
-            connection.instanceFollowRedirects = true
+            connection.instanceFollowRedirects = false
+
             val responseCode = connection.responseCode
-            connection.disconnect()
-            responseCode in 200..399
-        } catch (_: Exception) {
-            false
+            HealthCheckResult.Healthy(responseCode)
+        } catch (e: SSLHandshakeException) {
+            HealthCheckResult.SslProtocolError("SSL/TLS Handshake failed: ${e.localizedMessage}")
+        } catch (e: SSLException) {
+            HealthCheckResult.SslProtocolError("SSL Protocol mismatch error: ${e.localizedMessage}")
+        } catch (e: IOException) {
+            HealthCheckResult.Unreachable("Endpoint unreachable: ${e.localizedMessage}")
+        } catch (e: Exception) {
+            HealthCheckResult.Unreachable("Connection error: ${e.localizedMessage}")
+        } finally {
+            connection?.disconnect()
         }
     }
 }

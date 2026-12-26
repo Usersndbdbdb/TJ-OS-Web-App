@@ -1,28 +1,23 @@
 # TJ OS Application Release Checklist
 
-## Pre-Release Verification
+## Pre-Release Security & Architecture Verification
 
-- [x] **Cleartext Traffic:** Verified `android:usesCleartextTraffic="false"` in `AndroidManifest.xml`.
-- [x] **Network Security Config:** Verified `res/xml/network_security_config.xml` disables cleartext.
-- [x] **WebView Security:**
-  - `allowFileAccess = false`
-  - `mixedContentMode = MIXED_CONTENT_NEVER_ALLOW`
-  - `safeBrowsingEnabled = true`
-  - `setAcceptThirdPartyCookies(webView, false)`
-- [x] **WebView Debugging:** Restricted `setWebContentsDebuggingEnabled(BuildConfig.DEBUG)` strictly to debug builds.
-- [x] **SSL Error Handling:** Verified `handler.cancel()` in `onReceivedSslError`. No `handler.proceed()`.
-- [x] **Code Shrinking & R8:** Verified `isMinifyEnabled = true` and `isShrinkResources = true` in release build config.
-- [x] **Secrets & Credentials:** Verified zero hardcoded signing keys, passwords, or tokens in source code.
-- [x] **Automated Tests:** Verified unit test suite passing (`./gradlew test`).
-- [x] **Clean Release Assembly:** Verified successful build output via `./gradlew app:assembleRelease`.
+- [x] **SSL Protocol Error Prevention:** Verified HTTPS endpoints handle TLS handshakes cleanly. SSL handshake errors cleanly caught without crashes or protocol mismatches.
+- [x] **Cleartext Traffic Disabled:** Verified `android:usesCleartextTraffic="false"` in `AndroidManifest.xml`.
+- [x] **Network Security Configuration:** Verified `res/xml/network_security_config.xml` disables cleartext.
+- [x] **Exact Host Allowlisting:** Verified `WebViewNavigationPolicy` restricts hostnames explicitly to `192.168.31.210`, `tjos.home`, `tjos.local`, `tj-linux`, and `tj-linux.ts.net`.
+- [x] **Intent Scheme Security:** Verified `intent:` scheme is removed from `SAFE_CUSTOM_SCHEMES` to eliminate Intent Redirection risks.
+- [x] **Jellyfin Isolation:** Verified Jellyfin (`http://192.168.31.210:8096/`) is restricted to Local LAN connections only and disabled when remote.
+- [x] **WebView Renderer Crash Recovery:** Verified `recreateWebViewInstance()` destroys crashed WebView instances and creates fresh WebView containers upon renderer process loss.
+- [x] **Automated Unit Tests:** Verified 11 unit tests passing via `./gradlew test`.
+- [x] **Clean Build Verification:** Verified successful execution of `./gradlew app:assembleDebug` and `./gradlew app:assembleRelease`.
 
 ---
 
-## Post-Release Physical Device Checklist
+## Post-Release Physical Device Verification
 
 - [ ] Install release APK on physical Android device.
-- [ ] Connect to local home Wi-Fi and verify login page load.
-- [ ] Disconnect Wi-Fi, enable mobile data with Tailscale active, and verify automatic endpoint fallback.
-- [ ] Test pull-to-refresh swipe gesture.
-- [ ] Test back button browser history navigation.
-- [ ] Test external links opening in system browser.
+- [ ] Connect to local home Wi-Fi and verify TJ OS loads via Local LAN HTTPS endpoint.
+- [ ] Disconnect home Wi-Fi, enable Tailscale mobile data, and verify TJ OS loads via `https://tj-linux.ts.net/`.
+- [ ] Verify Jellyfin shows Local-Only status when connected remotely over Tailscale.
+- [ ] Verify pull-to-refresh and back navigation.

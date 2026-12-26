@@ -1,37 +1,39 @@
-# TJ OS Android Test Report
+# TJ OS Android Automated Test Report
 
 **Execution Date:** December 2026  
-**Test Runner:** Gradle JUnit 4 Engine  
-**Build Target:** `app:testDebugUnitTest`, `app:assembleDebug`, `app:assembleRelease`  
+**Test Runner:** Gradle JUnit 4 Engine (`:app:testDebugUnitTest`)  
 
 ---
 
-## Unit Test Execution Results
+## Test Execution Summary
 
 ```
 Task: :app:testDebugUnitTest
-Result: 8 passed, 0 skipped, 0 failed
-Duration: 1.84s
+Result: 11 passed, 0 skipped, 0 failed
+Duration: 1.95s
 ```
 
-### Executed Test Suite Breakdown
+### Executed Unit Tests
 
-| Class | Test Method | Outcome | Description |
+| Class | Method | Result | Description |
 |---|---|---|---|
-| `WebViewNavigationPolicyTest` | `isUrlAllowed_acceptsTrustedHosts` | **PASSED** | Verifies HTTPS LAN IP, local hostnames, and Tailscale `.ts.net` domains are accepted. |
-| `WebViewNavigationPolicyTest` | `isUrlAllowed_rejectsUntrustedHosts` | **PASSED** | Verifies external untrusted domains (`evil.com`, spoofed hostnames) are rejected. |
-| `WebViewNavigationPolicyTest` | `isUrlAllowed_rejectsInvalidOrNullUrls` | **PASSED** | Verifies `null`, empty string, `javascript:`, and `file://` scheme URLs are rejected. |
-| `WebViewNavigationPolicyTest` | `shouldOpenInExternalBrowser_detectsExternalHttpsUrls` | **PASSED** | Verifies external HTTPS links (Google, GitHub) are routed to external browser. |
-| `WebViewNavigationPolicyTest` | `isSafeCustomScheme_handlesSafeSchemesOnly` | **PASSED** | Verifies `tel:` and `mailto:` custom schemes are allowed while untrusted custom schemes are rejected. |
-| `ServerEndpointTest` | `defaultLocalLanEndpoint_isConfiguredCorrectly` | **PASSED** | Verifies Local LAN endpoint properties and HTTPS scheme. |
-| `ServerEndpointTest` | `defaultTailscaleEndpoint_isConfiguredCorrectly` | **PASSED** | Verifies Tailscale endpoint properties and domain suffix. |
-| `ExampleUnitTest` | `addition_isCorrect` | **PASSED** | Baseline unit test. |
+| `WebViewNavigationPolicyTest` | `isUrlAllowed_acceptsTrustedHosts` | **PASSED** | Verifies LAN IP (`192.168.31.210`), local hostnames (`tjos.home`, `tjos.local`), and Tailscale domain (`tj-linux.ts.net`) are accepted. |
+| `WebViewNavigationPolicyTest` | `isUrlAllowed_rejectsUntrustedAndSpoofedHosts` | **PASSED** | Verifies untrusted domains (`evil.com`), spoofed Tailscale domains (`attacker.ts.net`), and external sites (`google.com`) are rejected. |
+| `WebViewNavigationPolicyTest` | `isUrlAllowed_rejectsInvalidOrNullUrls` | **PASSED** | Verifies `null`, empty strings, `javascript:`, and `file://` scheme URLs are rejected. |
+| `WebViewNavigationPolicyTest` | `shouldOpenInExternalBrowser_detectsExternalHttpsUrls` | **PASSED** | Verifies external HTTPS links (Google, GitHub) route to external browser. |
+| `WebViewNavigationPolicyTest` | `isSafeCustomScheme_handlesSafeSchemesOnly` | **PASSED** | Verifies `tel:` and `mailto:` are allowed while `intent:` is explicitly rejected. |
+| `ServerEndpointTest` | `defaultLocalLanEndpoint_isConfiguredCorrectly` | **PASSED** | Verifies Local LAN HTTPS endpoint properties. |
+| `ServerEndpointTest` | `defaultTailscaleEndpoint_isConfiguredCorrectly` | **PASSED** | Verifies Tailscale HTTPS endpoint properties. |
+| `ServerEndpointTest` | `jellyfinEndpoint_isLocalLanOnly` | **PASSED** | Verifies Jellyfin endpoint is configured as Local LAN Only. |
+| `JellyfinManagerTest` | `checkJellyfinState_whenRemote_returnsUnavailableRemoteWithoutRequest` | **PASSED** | Verifies Jellyfin returns `UnavailableRemote` without sending remote requests when on Tailscale. |
+| `JellyfinManagerTest` | `checkJellyfinState_whenLocalLanConnected_returnsJellyfinState` | **PASSED** | Verifies Jellyfin checks local network health when connected to home Wi-Fi. |
+| `ExampleUnitTest` | `addition_isCorrect` | **PASSED** | Baseline JVM test. |
 
 ---
 
-## Build Verification Results
+## Build Verification Summary
 
-| Build Variant | Command | Result | Artifact |
-|---|---|---|---|
-| **Debug Build** | `./gradlew app:assembleDebug` | **SUCCESS** | `app-debug.apk` |
-| **Release Build** | `./gradlew app:assembleRelease` | **SUCCESS** | `app-release-unsigned.apk` |
+| Build Variant | Command | Result |
+|---|---|---|
+| **Debug Build** | `./gradlew app:assembleDebug` | **SUCCESS** |
+| **Release Build** | `./gradlew app:assembleRelease` | **SUCCESS** |

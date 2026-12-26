@@ -3,6 +3,7 @@ package com.tj.tjosforandroidwebapp
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,6 +18,8 @@ import androidx.core.view.updatePadding
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.tj.tjosforandroidwebapp.auth.SessionManager
 import com.tj.tjosforandroidwebapp.network.ConnectionManager
+import com.tj.tjosforandroidwebapp.network.JellyfinManager
+import com.tj.tjosforandroidwebapp.network.NetworkResolutionResult
 import com.tj.tjosforandroidwebapp.settings.AppSettings
 import com.tj.tjosforandroidwebapp.ui.ErrorManager
 import com.tj.tjosforandroidwebapp.ui.LoadingManager
@@ -37,9 +40,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appSettings: AppSettings
     private lateinit var sessionManager: SessionManager
     private lateinit var connectionManager: ConnectionManager
+    private lateinit var jellyfinManager: JellyfinManager
     private lateinit var loadingManager: LoadingManager
     private lateinit var errorManager: ErrorManager
     private lateinit var navigationPolicy: WebViewNavigationPolicy
+
+    private var currentActiveUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         appSettings = AppSettings(this)
         sessionManager = SessionManager()
         connectionManager = ConnectionManager(this)
+        jellyfinManager = JellyfinManager()
         navigationPolicy = WebViewNavigationPolicy()
 
         val rootLayout = findViewById<View>(R.id.rootLayout)
@@ -71,33 +78,59 @@ class MainActivity : AppCompatActivity() {
             btnRetry,
             swipeRefreshLayout,
             onRetryRequested = {
-                webView.reload()
+                resolveAndLoadEndpoint()
             }
         )
 
-        setupWebView()
+        setupWebView(webView)
         setupSwipeRefresh()
         setupBackNavigation()
 
         if (savedInstanceState == null) {
-            connectionManager.start(
-                onEndpointResolved = { endpoint ->
-                    appSettings.serverUrl = endpoint.url
-                    webView.loadUrl(endpoint.url)
-                },
-                onNetworkLost = {
-                    errorManager.showError(getString(R.string.connection_error_msg))
-                }
-            )
+            startConnectionResolution()
         } else {
             webView.restoreState(savedInstanceState)
         }
     }
 
-    private fun setupWebView() {
-        SecureWebViewConfig.applySecureSettings(webView)
+    private fun startConnectionResolution() {
+        connectionManager.start(
+            onResultResolved = { result ->
+                handleResolutionResult(result)
+            },
+            onNetworkLost = {
+                errorManager.showError(getString(R.string.connection_error_msg))
+            }
+        )
+    }
 
-        webView.webViewClient = SecureWebViewClient(
+    private fun resolveAndLoadEndpoint() {
+        connectionManager.resolveBestEndpoint { result ->
+            handleResolutionResult(result)
+        }
+    }
+
+    private fun handleResolutionResult(result: NetworkResolutionResult) {
+        when (result) {
+            is NetworkResolutionResult.Success -> {
+                errorManager.hideError()
+                currentActiveUrl = result.endpoint.url
+                appSettings.serverUrl = result.endpoint.url
+                webView.loadUrl(result.endpoint.url)
+            }
+            is NetworkResolutionResult.SslConfigurationRequired -> {
+                errorManager.showError(result.message)
+            }
+            is NetworkResolutionResult.ConnectionFailed -> {
+                errorManager.showError(result.message)
+            }
+        }
+    }
+
+    private fun setupWebView(targetWebView: WebView) {
+        SecureWebViewConfig.applySecureSettings(targetWebView)
+
+        targetWebView.webViewClient = SecureWebViewClient(
             navigationPolicy = navigationPolicy,
             onExternalUrlRequested = { url ->
                 openExternalUrl(url)
@@ -113,17 +146,39 @@ class MainActivity : AppCompatActivity() {
                 errorManager.showError(errorMessage)
             },
             onRendererCrashed = {
-                // Recover from renderer crash by reloading page
-                webView.reload()
+                recreateWebViewInstance()
             }
         )
 
-        webView.webChromeClient = SecureWebChromeClient(
+        targetWebView.webChromeClient = SecureWebChromeClient(
             onProgressChangedCallback = { progress ->
                 loadingManager.showLoading(progress)
             },
             onTitleReceivedCallback = { _ -> }
         )
+    }
+
+    private fun recreateWebViewInstance() {
+        try {
+            swipeRefreshLayout.removeView(webView)
+            webView.stopLoading()
+            webView.destroy()
+
+            val newWebView = WebView(this)
+            newWebView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setupWebView(newWebView)
+            swipeRefreshLayout.addView(newWebView)
+            webView = newWebView
+
+            currentActiveUrl?.let { url ->
+                webView.loadUrl(url)
+            } ?: startConnectionResolution()
+        } catch (_: Exception) {
+            startConnectionResolution()
+        }
     }
 
     private fun openExternalUrl(url: String) {
@@ -144,7 +199,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
+                if (::webView.isInitialized && webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     isEnabled = false
@@ -156,27 +211,37 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView.saveState(outState)
+        if (::webView.isInitialized) {
+            webView.saveState(outState)
+        }
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
-        webView.restoreState(savedInstanceState)
+        if (::webView.isInitialized) {
+            webView.restoreState(savedInstanceState)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        webView.onPause()
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
     }
 
     override fun onDestroy() {
         connectionManager.stop()
-        webView.destroy()
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
         super.onDestroy()
     }
 }
