@@ -24,11 +24,15 @@ class ConnectionHealthChecker(
             connection = url.openConnection() as HttpURLConnection
             connection.connectTimeout = timeoutMs
             connection.readTimeout = timeoutMs
-            connection.requestMethod = "HEAD"
+            connection.requestMethod = "GET"
             connection.instanceFollowRedirects = false
 
             val responseCode = connection.responseCode
-            HealthCheckResult.Healthy(responseCode)
+            if (responseCode in 100..499) {
+                HealthCheckResult.Healthy(responseCode)
+            } else {
+                HealthCheckResult.Unreachable("Server returned status code $responseCode")
+            }
         } catch (e: SSLHandshakeException) {
             HealthCheckResult.SslProtocolError("SSL/TLS Handshake failed: ${e.localizedMessage}")
         } catch (e: SSLException) {

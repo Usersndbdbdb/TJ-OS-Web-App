@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
@@ -16,8 +17,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tj.tjosforandroidwebapp.auth.SessionManager
 import com.tj.tjosforandroidwebapp.network.ConnectionManager
+import com.tj.tjosforandroidwebapp.network.ConnectionMode
 import com.tj.tjosforandroidwebapp.network.JellyfinManager
 import com.tj.tjosforandroidwebapp.network.NetworkResolutionResult
 import com.tj.tjosforandroidwebapp.settings.AppSettings
@@ -36,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorContainer: LinearLayout
     private lateinit var errorMessageTextView: TextView
     private lateinit var btnRetry: Button
+    private lateinit var btnNetworkSelector: Chip
 
     private lateinit var appSettings: AppSettings
     private lateinit var sessionManager: SessionManager
@@ -70,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         errorContainer = findViewById(R.id.errorContainer)
         errorMessageTextView = findViewById(R.id.errorMessage)
         btnRetry = findViewById(R.id.btnRetry)
+        btnNetworkSelector = findViewById(R.id.btnNetworkSelector)
 
         loadingManager = LoadingManager(progressBar, swipeRefreshLayout)
         errorManager = ErrorManager(
@@ -82,6 +88,12 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
+        updateNetworkSelectorLabel(appSettings.connectionMode)
+
+        btnNetworkSelector.setOnClickListener {
+            showNetworkSelectorDialog()
+        }
+
         setupWebView(webView)
         setupSwipeRefresh()
         setupBackNavigation()
@@ -93,8 +105,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showNetworkSelectorDialog() {
+        val options = arrayOf(
+            "🌐 Auto Select (Smart Detection)",
+            "🏠 Local Home LAN (192.168.31.210:8080)",
+            "🔒 Tailscale Network (tj-linux.ts.net)"
+        )
+        val currentIndex = when (appSettings.connectionMode) {
+            ConnectionMode.AUTO -> 0
+            ConnectionMode.LOCAL_LAN -> 1
+            ConnectionMode.TAILSCALE -> 2
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Select Connection Mode")
+            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+                val selectedMode = when (which) {
+                    0 -> ConnectionMode.AUTO
+                    1 -> ConnectionMode.LOCAL_LAN
+                    2 -> ConnectionMode.TAILSCALE
+                    else -> ConnectionMode.AUTO
+                }
+                appSettings.connectionMode = selectedMode
+                updateNetworkSelectorLabel(selectedMode)
+                dialog.dismiss()
+
+                val modeName = when (selectedMode) {
+                    ConnectionMode.AUTO -> "Auto Select"
+                    ConnectionMode.LOCAL_LAN -> "Local Home LAN"
+                    ConnectionMode.TAILSCALE -> "Tailscale Network"
+                }
+                Toast.makeText(this, "Connection set to: $modeName", Toast.LENGTH_SHORT).show()
+                resolveAndLoadEndpoint()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateNetworkSelectorLabel(mode: ConnectionMode) {
+        btnNetworkSelector.text = when (mode) {
+            ConnectionMode.AUTO -> "Auto"
+            ConnectionMode.LOCAL_LAN -> "Home LAN"
+            ConnectionMode.TAILSCALE -> "Tailscale"
+        }
+    }
+
     private fun startConnectionResolution() {
         connectionManager.start(
+            mode = appSettings.connectionMode,
             onResultResolved = { result ->
                 handleResolutionResult(result)
             },
@@ -105,7 +163,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resolveAndLoadEndpoint() {
-        connectionManager.resolveBestEndpoint { result ->
+        connectionManager.resolveBestEndpoint(appSettings.connectionMode) { result ->
             handleResolutionResult(result)
         }
     }
@@ -117,9 +175,6 @@ class MainActivity : AppCompatActivity() {
                 currentActiveUrl = result.endpoint.url
                 appSettings.serverUrl = result.endpoint.url
                 webView.loadUrl(result.endpoint.url)
-            }
-            is NetworkResolutionResult.SslConfigurationRequired -> {
-                errorManager.showError(result.message)
             }
             is NetworkResolutionResult.ConnectionFailed -> {
                 errorManager.showError(result.message)

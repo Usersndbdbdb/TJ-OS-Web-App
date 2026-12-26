@@ -18,13 +18,13 @@ object SecureWebViewConfig {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
 
-        // Disable file system access to prevent local file leaks
+        // Disable local file system access to prevent file leaks
         settings.allowFileAccess = false
         settings.allowFileAccessFromFileURLs = false
         settings.allowUniversalAccessFromFileURLs = false
 
-        // Enforce strict content and mixed content policies
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        // Allow mixed content mode for local HTTP development servers
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
         // Enable Safe Browsing protection
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -34,7 +34,7 @@ object SecureWebViewConfig {
         // Viewport and layout settings
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
-        settings.mediaPlaybackRequiresUserGesture = true
+        settings.mediaPlaybackRequiresUserGesture = false
 
         // Configure WebView debugging based on build type
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)

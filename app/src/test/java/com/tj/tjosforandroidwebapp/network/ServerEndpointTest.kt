@@ -9,19 +9,19 @@ class ServerEndpointTest {
 
     @Test
     fun defaultLocalLanEndpoint_isConfiguredCorrectly() {
-        val endpoint = ServerEndpoint.LOCAL_LAN_HTTPS
+        val endpoint = ServerEndpoint.LOCAL_LAN_HTTP
         assertTrue(endpoint.isLocalLan)
-        assertEquals("Local Home LAN (HTTPS)", endpoint.name)
+        assertEquals("Local Home LAN", endpoint.name)
         assertEquals("192.168.31.210", endpoint.host)
-        assertEquals(443, endpoint.port)
-        assertTrue(endpoint.url.startsWith("https://"))
+        assertEquals(8080, endpoint.port)
+        assertTrue(endpoint.url.startsWith("http://"))
     }
 
     @Test
     fun defaultTailscaleEndpoint_isConfiguredCorrectly() {
         val endpoint = ServerEndpoint.TAILSCALE_HTTPS
         assertTrue(endpoint.isTailscale)
-        assertEquals("Tailscale Network (HTTPS)", endpoint.name)
+        assertEquals("Tailscale Network", endpoint.name)
         assertEquals("tj-linux.ts.net", endpoint.host)
         assertEquals(443, endpoint.port)
         assertTrue(endpoint.url.startsWith("https://"))
