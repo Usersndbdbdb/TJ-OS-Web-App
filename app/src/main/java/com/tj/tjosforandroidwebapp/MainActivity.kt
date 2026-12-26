@@ -1,28 +1,29 @@
 package com.tj.tjosforandroidwebapp
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
-import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.tj.tjosforandroidwebapp.auth.SessionManager
+import com.tj.tjosforandroidwebapp.network.ConnectionManager
+import com.tj.tjosforandroidwebapp.settings.AppSettings
+import com.tj.tjosforandroidwebapp.ui.ErrorManager
+import com.tj.tjosforandroidwebapp.ui.LoadingManager
+import com.tj.tjosforandroidwebapp.webview.SecureWebChromeClient
+import com.tj.tjosforandroidwebapp.webview.SecureWebViewClient
+import com.tj.tjosforandroidwebapp.webview.SecureWebViewConfig
+import com.tj.tjosforandroidwebapp.webview.WebViewNavigationPolicy
 
 class MainActivity : AppCompatActivity() {
 
@@ -30,15 +31,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefreshLayout: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var errorContainer: LinearLayout
+    private lateinit var errorMessageTextView: TextView
     private lateinit var btnRetry: Button
 
-    companion object {
-        const val WEB_APP_URL = "http://192.168.31.210:8080/"
-    }
+    private lateinit var appSettings: AppSettings
+    private lateinit var sessionManager: SessionManager
+    private lateinit var connectionManager: ConnectionManager
+    private lateinit var loadingManager: LoadingManager
+    private lateinit var errorManager: ErrorManager
+    private lateinit var navigationPolicy: WebViewNavigationPolicy
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        appSettings = AppSettings(this)
+        sessionManager = SessionManager()
+        connectionManager = ConnectionManager(this)
+        navigationPolicy = WebViewNavigationPolicy()
 
         val rootLayout = findViewById<View>(R.id.rootLayout)
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { view, insets ->
@@ -51,124 +61,82 @@ class MainActivity : AppCompatActivity() {
         swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
         progressBar = findViewById(R.id.progressBar)
         errorContainer = findViewById(R.id.errorContainer)
+        errorMessageTextView = findViewById(R.id.errorMessage)
         btnRetry = findViewById(R.id.btnRetry)
+
+        loadingManager = LoadingManager(progressBar, swipeRefreshLayout)
+        errorManager = ErrorManager(
+            errorContainer,
+            errorMessageTextView,
+            btnRetry,
+            swipeRefreshLayout,
+            onRetryRequested = {
+                webView.reload()
+            }
+        )
 
         setupWebView()
         setupSwipeRefresh()
         setupBackNavigation()
 
-        btnRetry.setOnClickListener {
-            errorContainer.visibility = View.GONE
-            swipeRefreshLayout.visibility = View.VISIBLE
-            webView.reload()
-        }
-
         if (savedInstanceState == null) {
-            webView.loadUrl(WEB_APP_URL)
+            connectionManager.start(
+                onEndpointResolved = { endpoint ->
+                    appSettings.serverUrl = endpoint.url
+                    webView.loadUrl(endpoint.url)
+                },
+                onNetworkLost = {
+                    errorManager.showError(getString(R.string.connection_error_msg))
+                }
+            )
         } else {
             webView.restoreState(savedInstanceState)
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    @Suppress("DEPRECATION")
     private fun setupWebView() {
-        val settings: WebSettings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.databaseEnabled = true
-        settings.allowFileAccess = true
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.mediaPlaybackRequiresUserGesture = false
+        SecureWebViewConfig.applySecureSettings(webView)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            settings.safeBrowsingEnabled = false
-        }
-
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                return handleCustomUrlSchemes(url)
+        webView.webViewClient = SecureWebViewClient(
+            navigationPolicy = navigationPolicy,
+            onExternalUrlRequested = { url ->
+                openExternalUrl(url)
+            },
+            onPageLoadStarted = {
+                loadingManager.showLoading(10)
+            },
+            onPageLoadFinished = {
+                loadingManager.hideLoading()
+                sessionManager.syncCookies()
+            },
+            onErrorEncountered = { errorMessage ->
+                errorManager.showError(errorMessage)
+            },
+            onRendererCrashed = {
+                // Recover from renderer crash by reloading page
+                webView.reload()
             }
+        )
 
-            @Deprecated("Deprecated in Java")
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                return url?.let { handleCustomUrlSchemes(it) } ?: false
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                progressBar.visibility = View.VISIBLE
-                progressBar.progress = 0
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                progressBar.visibility = View.GONE
-                swipeRefreshLayout.isRefreshing = false
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) {
-                    showErrorPage()
-                }
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onReceivedError(
-                view: WebView?,
-                errorCode: Int,
-                description: String?,
-                failingUrl: String?
-            ) {
-                super.onReceivedError(view, errorCode, description, failingUrl)
-                showErrorPage()
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (newProgress == 100) {
-                    progressBar.visibility = View.GONE
-                    swipeRefreshLayout.isRefreshing = false
-                } else {
-                    progressBar.visibility = View.VISIBLE
-                    progressBar.progress = newProgress
-                }
-            }
-        }
+        webView.webChromeClient = SecureWebChromeClient(
+            onProgressChangedCallback = { progress ->
+                loadingManager.showLoading(progress)
+            },
+            onTitleReceivedCallback = { _ -> }
+        )
     }
 
-    private fun handleCustomUrlSchemes(url: String): Boolean {
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-            return false // Open inside WebView
-        }
-        return try {
+    private fun openExternalUrl(url: String) {
+        try {
             val intent = Intent(Intent.ACTION_VIEW, url.toUri())
             startActivity(intent)
-            true
         } catch (_: Exception) {
-            true
         }
     }
 
     private fun setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener {
-            if (errorContainer.isVisible) {
-                errorContainer.visibility = View.GONE
-                swipeRefreshLayout.visibility = View.VISIBLE
-            }
+            errorManager.hideError()
             webView.reload()
         }
     }
@@ -184,13 +152,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-    }
-
-    private fun showErrorPage() {
-        swipeRefreshLayout.isRefreshing = false
-        progressBar.visibility = View.GONE
-        swipeRefreshLayout.visibility = View.GONE
-        errorContainer.visibility = View.VISIBLE
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -214,6 +175,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        connectionManager.stop()
         webView.destroy()
         super.onDestroy()
     }
