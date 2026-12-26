@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">TJ OS FOR ANDROID WEBAPP</string>
+    <string name="connection_error_title">Unable to Connect</string>
+    <string name="connection_error_msg">Could not connect to http://192.168.31.210:8080/\nPlease make sure your device is connected to the local network.</string>
+    <string name="retry">Retry Connection</string>
+    <string name="error_icon_desc">Connection Error Icon</string>
+</resources>
