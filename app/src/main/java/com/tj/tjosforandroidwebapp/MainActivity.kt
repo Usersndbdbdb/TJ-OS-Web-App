@@ -185,6 +185,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView(targetWebView: WebView) {
         SecureWebViewConfig.applySecureSettings(targetWebView)
 
+        // Expose this WebView to Android's Autofill Framework (Google Password Manager).
+        // The API guard keeps compatibility with the app's minSdk 24.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            targetWebView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+        }
+
         targetWebView.webViewClient = SecureWebViewClient(
             navigationPolicy = navigationPolicy,
             onExternalUrlRequested = { url ->
@@ -220,6 +226,8 @@ class MainActivity : AppCompatActivity() {
             webView.destroy()
 
             val newWebView = WebView(this)
+            // Preserve the XML WebView's stable resource ID after renderer recovery.
+            newWebView.id = R.id.webView
             newWebView.layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
